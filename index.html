@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!-- 针对手机端优化：禁止用户缩放屏幕，保持 1:1 比例 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>手机端 - 斯特鲁普心理学实验</title>
+    <style>
+        /* CSS 针对手机端重构 */
+        * {
+            box-sizing: border-box;
+            /* 禁用手机端的长按选择文字和点击高亮块，防止干扰实验 */
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212; /* 深邃黑背景 */
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            touch-action: manipulation; /* 彻底禁用双击放大 */
+        }
+
+        .container {
+            width: 100%;
+            max-width: 400px; /* 限制最大宽度，适配手机 */
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 顶部进度条 */
+        #progress-bar {
+            width: 100%;
+            font-size: 16px;
+            color: #aaa;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        /* 刺激词（核心字） */
+        #stimulus {
+            font-size: 100px; /* 手机上尽量大 */
+            margin: 30px 0 50px 0;
+            text-shadow: 0px 4px 10px rgba(0,0,0,0.6);
+            line-height: 1;
+        }
+
+        /* 手机端 2x2 网格按钮布局，适合大拇指盲打 */
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+        }
+
+        button {
+            background-color: #2c2c2c;
+            color: #fff;
+            border: 2px solid #444;
+            padding: 24px 0;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 16px;
+            /* 移除鼠标手势，手机端不需要 */
+            outline: none;
+            transition: transform 0.1s ease, background-color 0.1s;
+        }
+
+        /* 按压时的物理反馈感 */
+        button:active {
+            transform: scale(0.92);
+            background-color: #444;
+        }
+
+        /* 实时反馈区域 */
+        #live-feedback {
+            margin-top: 30px;
+            width: 100%;
+            height: 60px; /* 固定高度防止高度塌陷导致页面跳动 */
+            background-color: #1e1e1e;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 16px;
+            opacity: 0; /* 初始隐藏 */
+            transition: opacity 0.2s;
+        }
+
+        .feedback-text { font-weight: bold; margin-bottom: 4px; }
+        .feedback-stats { font-size: 14px; color: #bbb; }
+
+        /* 正误颜色 */
+        .correct-text { color: #4CAF50; }
+        .wrong-text { color: #F44336; }
+
+        /* 通用样式 */
+        .hidden { display: none !important; }
+        .highlight { color: #2196F3; font-weight: bold; }
+        
+        /* 介绍和结果页界面的按钮 */
+        .sys-btn {
+            background-color: #2196F3;
+            width: 100%;
+            padding: 16px;
+            font-size: 18px;
+            border: none;
+            margin-top: 20px;
+        }
+        .sys-btn:active { background-color: #1976D2; }
+        
+        p { line-height: 1.6; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <!-- 介绍界面 -->
+    <div class="container" id="intro-screen">
+        <h2 style="font-size: 28px; margin-bottom: 10px;">斯特鲁普实验</h2>
+        <p style="text-align: left; color: #ccc;">
+            大脑大挑战！<br><br>
+            请<strong>忽略汉字的意思</strong>，只看它的<strong style="color:white;">字体颜色</strong>。<br>
+            以最快的速度点击下方对应的按钮。<br>
+            <em>* 共 20 题，请双手握持手机，用大拇指点击。</em>
+        </p>
+        <button class="sys-btn" onclick="startGame()">开始挑战</button>
+    </div>
+
+    <!-- 游戏界面 -->
+    <div class="container hidden" id="game-screen">
+        <div id="progress-bar">题目: <span id="round-counter">1 / 20</span></div>
+        
+        <!-- 核心汉字 -->
+        <h1 id="stimulus">红</h1>
+        
+        <!-- 手机端专属 2x2 按钮网格 -->
+        <div class="button-group" id="options">
+            <!-- JS 生成 -->
+        </div>
+
+        <!-- 实时反馈面板 -->
+        <div id="live-feedback">
+            <div class="feedback-text" id="fb-status">准备就绪</div>
+            <div class="feedback-stats" id="fb-stats">反应时: -- ms | 正确率: -- %</div>
+        </div>
+    </div>
+
+    <!-- 结果界面 -->
+    <div class="container hidden" id="result-screen">
+        <h2 style="font-size: 32px;">测试完成!</h2>
+        <div style="background-color: #2c2c2c; width: 100%; padding: 20px; border-radius: 16px; margin: 20px 0;">
+            <p style="margin: 10px 0;">平均反应时: <span class="highlight" id="avg-rt" style="font-size:24px;">0</span> ms</p>
+            <p style="margin: 10px 0;">最终正确率: <span class="highlight" id="accuracy" style="font-size:24px;">0</span> %</p>
+        </div>
+        <p style="color: #888; font-size: 14px; text-align: center;">* 反应时越低且正确率越高，说明你的认知抗干扰能力越强。</p>
+        <button class="sys-btn" onclick="startGame()">再来一局</button>
+    </div>
+
+    <script>
+        // --- 核心数据配置 ---
+        const colorData = [
+            { text: '红', value: '#F44336' }, // 鲜红
+            { text: '绿', value: '#4CAF50' }, // 鲜绿
+            { text: '蓝', value: '#2196F3' }, // 鲜蓝
+            { text: '黄', value: '#FFEB3B' }  // 亮黄
+        ];
+
+        const MAX_ROUNDS = 20; // 增加到20题，数据更准确
+        
+        // --- 状态变量 ---
+        let currentRound = 0;
+        let startTime = 0;
+        let correctAnswers = 0;
+        let reactionTimes = [];
+        let currentFontColorValue = '';
+
+        // --- DOM 元素引用 ---
+        const introScreen = document.getElementById('intro-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const stimulusEl = document.getElementById('stimulus');
+        const optionsContainer = document.getElementById('options');
+        const roundCounterDiv = document.getElementById('round-counter');
+        const liveFeedback = document.getElementById('live-feedback');
+        const fbStatus = document.getElementById('fb-status');
+        const fbStats = document.getElementById('fb-stats');
+
+        // --- 初始化底部选项按钮 ---
+        function initButtons() {
+            optionsContainer.innerHTML = '';
+            colorData.forEach(color => {
+                const btn = document.createElement('button');
+                btn.innerText = color.text;
+                // 点击时触发
+                btn.onclick = () => handleAnswer(color.value);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        // --- 开始/重置游戏 ---
+        function startGame() {
+            currentRound = 0;
+            correctAnswers = 0;
+            reactionTimes = [];
+            liveFeedback.style.opacity = '0'; // 隐藏反馈面板
+            
+            introScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            
+            initButtons();
+            nextRound();
+        }
+
+        // --- 生成下一题 ---
+        function nextRound() {
+            if (currentRound >= MAX_ROUNDS) {
+                showResults();
+                return;
+            }
+            currentRound++;
+            roundCounterDiv.innerText = `${currentRound} / ${MAX_ROUNDS}`;
+
+            // 生成字义
+            const wordObj = colorData[Math.floor(Math.random() * colorData.length)];
+            
+            // 生成字体颜色（强制与字义不一致，产生冲突效应）
+            let colorObj;
+            do {
+                colorObj = colorData[Math.floor(Math.random() * colorData.length)];
+            } while (colorObj.value === wordObj.value);
+
+            currentFontColorValue = colorObj.value;
+
+            // 渲染 DOM
+            stimulusEl.innerText = wordObj.text;
+            stimulusEl.style.color = colorObj.value;
+
+            // 开始计时
+            startTime = Date.now();
+        }
+
+        // --- 处理用户的点击并提供实时反馈 ---
+        function handleAnswer(selectedColorValue) {
+            const rt = Date.now() - startTime; // 计算反应时
+            const isCorrect = (selectedColorValue === currentFontColorValue); // 判断对错
+
+            reactionTimes.push(rt);
+            if (isCorrect) correctAnswers++;
+
+            // 计算当前实时正确率
+            const currentAccuracy = ((correctAnswers / reactionTimes.length) * 100).toFixed(1);
+
+            // 更新实时反馈面板
+            updateFeedback(isCorrect, rt, currentAccuracy);
+
+            // 立即进入下一题（无缝衔接，反馈面板在下方静默更新）
+            nextRound();
+        }
+
+        // --- 更新底部反馈面板 UI ---
+        function updateFeedback(isCorrect, rt, accuracy) {
+            liveFeedback.style.opacity = '1'; // 显示面板
+
+            if (isCorrect) {
+                fbStatus.innerText = "✔ 正确";
+                fbStatus.className = "feedback-text correct-text";
+            } else {
+                fbStatus.innerText = "✖ 错误 (被文字含义干扰了)";
+                fbStatus.className = "feedback-text wrong-text";
+            }
+
+            fbStats.innerText = `本次反应: ${rt} ms | 总正确率: ${accuracy}%`;
+
+            // 添加一个微小的缩放动画，让用户感知到数据刷新了
+            liveFeedback.style.transform = 'scale(1.05)';
+            setTimeout(() => {
+                liveFeedback.style.transform = 'scale(1)';
+            }, 100);
+        }
+
+        // --- 结束显示汇总 ---
+        function showResults() {
+            gameScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+
+            // 计算整体平均反应时（过滤掉可能的不合理超长数据，为了简化这里直接求平均）
+            const totalRT = reactionTimes.reduce((sum, val) => sum + val, 0);
+            const avgRT = totalRT / reactionTimes.length;
+            const finalAccuracy = (correctAnswers / MAX_ROUNDS) * 100;
+
+            document.getElementById('avg-rt').innerText = Math.round(avgRT);
+            document.getElementById('accuracy').innerText = Math.round(finalAccuracy);
+        }
+    </script>
+</body>
+</html>
